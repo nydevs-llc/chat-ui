@@ -345,7 +345,10 @@ public extension Message {
 }
 
 public extension Message {
+    /// Доставлено ли сообщение на сервер. `nil` — приложение прячет значок статуса
+    /// (прочтения закрыты подпиской), само сообщение отправлено.
     var isDeliverableStatus: Bool {
+        guard let status else { return true }
         return [.sent, .received, .read].contains(status)
     }
 }
