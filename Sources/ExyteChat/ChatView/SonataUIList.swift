@@ -141,6 +141,10 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
         if context.coordinator.isAnimatingInsertion {
             // Въезд строки сам доведёт ленту до нового низа (цель читается каждый кадр).
             applyBottomInset(to: cv, keepPinned: false)
+        } else if context.coordinator.isSlidingRows, needsBottomInsetChange(cv) {
+            // Правка сохранена: пузырь вырос, а плашка «Edit» закрылась. Отступ едет
+            // тем же движением, что и строки, иначе лента уходит вверх и возвращается.
+            context.coordinator.slidingRows { applyBottomInset(to: cv) }
         } else if UIView.inheritedAnimationDuration == 0, cv.window != nil, needsBottomInsetChange(cv) {
             UIView.animate(
                 withDuration: 0.25,
@@ -567,6 +571,20 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
             }
         }
 
+        /// Строки ещё едут после правки или удаления.
+        var isSlidingRows: Bool {
+            collectionView?.visibleCells.contains { $0.layer.isSliding } == true
+        }
+
+        /// Меняет раскладку сразу, а видимые строки доезжают до новых мест.
+        func slidingRows(_ change: () -> Void) {
+            guard let cv = collectionView else { return change() }
+            let previousTops = visibleRowTops(in: cv)
+            change()
+            cv.layoutIfNeeded()
+            slideShiftedRows(in: cv, from: previousTops)
+        }
+
         /// Удалённая строка гаснет на своём месте, пока соседи съезжаются.
         private func fadeOutRemovedCells(in cv: UICollectionView, remainingIDs: Set<String>) {
             guard cv.window != nil else { return }
@@ -978,6 +996,8 @@ final class SonataMessageCell: UICollectionViewCell {
 private extension CALayer {
     static let slideKey = "chat.rowSlide"
 
+    var isSliding: Bool { animation(forKey: Self.slideKey) != nil }
+
     /// Доехать до своего места с `delta` точек в стороне.
     func slide(from delta: CGFloat) {
         let slide = CABasicAnimation(keyPath: "position.y")
@@ -985,7 +1005,9 @@ private extension CALayer {
         slide.fromValue = delta
         slide.toValue = 0
         slide.duration = 0.25
-        slide.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        // Плавный старт: второй сдвиг (отступ под панелью ввода) приходит на пару кадров
+        // позже первого, и при резком старте лента успевала дёрнуться не в ту сторону.
+        slide.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         // Прошлый сдвиг ещё идёт — новый ложится поверх него, а не вместо.
         add(slide, forKey: animation(forKey: Self.slideKey) == nil ? Self.slideKey : nil)
     }
