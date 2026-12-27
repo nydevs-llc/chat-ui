@@ -158,6 +158,7 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
         context.coordinator.stickerRendering = stickerRendering
         context.coordinator.videoNoteRendering = videoNoteRendering
         context.coordinator.messageFooterBuilder = messageFooterBuilder
+        context.coordinator.showMessageMenuOnLongPress = showMessageMenuOnLongPress
         // Данные не изменились — списку нечего делать.
         //
         // `apply(sections:)` на каждой перерисовке SwiftUI гонял диффинг и мог
@@ -244,6 +245,9 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
         private let keyboardDismiss = KeyboardDismissController()
 
         private let outer: SonataUIList
+        /// Меню и свайп-ответ закрываются и открываются, пока чат на экране (собеседник
+        /// вышел или ответил), поэтому не из `outer`: он со времени создания.
+        var showMessageMenuOnLongPress: Bool
         private let mainHeaderBuilder: (() -> AnyView)?
         private let headerBuilder: ((Date) -> AnyView)?
         private let showDateHeaders: Bool
@@ -277,6 +281,7 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
             scrollToMessageOnAppear: String?
         ) {
             self.outer = outer
+            self.showMessageMenuOnLongPress = outer.showMessageMenuOnLongPress
             self.mainHeaderBuilder = mainHeaderBuilder
             self.headerBuilder = headerBuilder
             self.showDateHeaders = showDateHeaders
@@ -558,7 +563,7 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
         private func configureSwipeToReply(on cv: UICollectionView) {
             swipeToReply.targetAt = { [weak self] indexPath in
                 guard let self,
-                      self.outer.showMessageMenuOnLongPress,
+                      self.showMessageMenuOnLongPress,
                       self.outer.viewModel.messageMenuRow == nil,
                       let itemID = self.dataSource.itemIdentifier(for: indexPath),
                       let coords = self.rowIndexByItemID[itemID] else { return nil }
@@ -606,7 +611,7 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
         }
 
         private func beginPress(at point: CGPoint, in cv: UICollectionView) {
-            guard outer.showMessageMenuOnLongPress,
+            guard showMessageMenuOnLongPress,
                   !cv.isDragging, !cv.isDecelerating,
                   cv.convert(point, to: nil).x > MessagePress.leftEdgeInset,
                   let indexPath = cv.indexPathForItem(at: point),
