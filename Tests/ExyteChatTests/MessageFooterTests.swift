@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ExyteChat
 
@@ -13,8 +14,9 @@ struct MessageFooterTests {
     }
 
     @Test func sameFooter_keepsMessagesEqual() {
-        let a = Message(id: "1", user: user, text: "hi", footer: MessageFooter(id: "chip"))
-        let b = Message(id: "1", user: user, text: "hi", footer: MessageFooter(id: "chip"))
+        let date = Date(timeIntervalSince1970: 0)
+        let a = Message(id: "1", user: user, createdAt: date, text: "hi", footer: MessageFooter(id: "chip"))
+        let b = Message(id: "1", user: user, createdAt: date, text: "hi", footer: MessageFooter(id: "chip"))
         #expect(a == b)
         #expect(a.hashValue == b.hashValue)
     }

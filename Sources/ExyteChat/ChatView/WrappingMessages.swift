@@ -26,21 +26,13 @@ extension ChatView {
     }
 
     nonisolated static func mapMessagesQuoteModeReplies(_ messages: [Message], chatType: ChatType, replyMode: ReplyMode) -> [MessagesSection] {
-        let dates = Set(messages.map({ $0.createdAt.startOfDay() }))
-            .sorted()
-            .reversed()
-        var result: [MessagesSection] = []
-
-        for date in dates {
-            let section = MessagesSection(
-                date: date,
+        messages.groupedByDay().map { day in
+            MessagesSection(
+                date: day.date,
                 // use fake isFirstSection/isLastSection because they are not needed for quote replies
-                rows: wrapSectionMessages(messages.filter({ $0.createdAt.isSameDay(date) }), chatType: chatType, replyMode: replyMode, isFirstSection: false, isLastSection: false)
+                rows: wrapSectionMessages(day.messages, chatType: chatType, replyMode: replyMode, isFirstSection: false, isLastSection: false)
             )
-            result.append(section)
         }
-
-        return result
     }
 
     nonisolated static func mapMessagesCommentModeReplies(_ messages: [Message], chatType: ChatType, replyMode: ReplyMode) -> [MessagesSection] {
