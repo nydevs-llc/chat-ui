@@ -46,15 +46,30 @@ public struct ChatTheme {
         public var editingTitle: String
         public var replyToTitle: (String) -> String
         public var inputPlaceholder: String
+        public var retry: String
+        public var cancel: String
+        public var pickLinkTitle: String
+        public var pickMentionTitle: String
+        public var mediaSavedTitle: String
 
         public init(
             editingTitle: String = "Editing",
             replyToTitle: @escaping (String) -> String = { name in "Reply to \(name)" },
-            inputPlaceholder: String = "Message"
+            inputPlaceholder: String = "Message",
+            retry: String = "Retry",
+            cancel: String = "Cancel",
+            pickLinkTitle: String = "Choose a link",
+            pickMentionTitle: String = "Choose a person",
+            mediaSavedTitle: String = "Saved to Photos"
         ) {
             self.editingTitle = editingTitle
             self.replyToTitle = replyToTitle
             self.inputPlaceholder = inputPlaceholder
+            self.retry = retry
+            self.cancel = cancel
+            self.pickLinkTitle = pickLinkTitle
+            self.pickMentionTitle = pickMentionTitle
+            self.mediaSavedTitle = mediaSavedTitle
         }
     }
 

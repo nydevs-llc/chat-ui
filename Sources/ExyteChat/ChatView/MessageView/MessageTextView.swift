@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct MessageTextView: View {
+    @Environment(\.chatTheme) private var theme
+
     let text: String?
     let messageUseMarkdown: Bool
     let inbound: Bool
@@ -82,7 +84,7 @@ struct MessageTextView: View {
                     ForEach(linkOptions) { option in
                         Button(option.displayName) { _ = handleLinkTap(option.url) }
                     }
-                    Button("Скасувати", role: .cancel) { }
+                    Button(theme.strings.cancel, role: .cancel) { }
                 }
                 .animation(nil, value: computedAttributed)
             }
@@ -110,7 +112,7 @@ struct MessageTextView: View {
     }
 
     private func dialogTitle() -> String {
-        linkOptions.allSatisfy({ $0.type.isMention }) ? "Оберіть користувача:" : "Оберіть посилання:"
+        linkOptions.allSatisfy({ $0.type.isMention }) ? theme.strings.pickMentionTitle : theme.strings.pickLinkTitle
     }
 
     @discardableResult

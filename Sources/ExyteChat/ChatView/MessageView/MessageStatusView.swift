@@ -55,7 +55,7 @@ public struct MessageStatusView: View {
                         .foregroundColor(resolvedColor)
                         .viewSize(MessageView.statusViewSize)
                         
-                    Text("Повторить")
+                    Text(theme.strings.retry)
                         .foregroundColor(statusColor)
                         .font(.system(size: 13))
                         .fontWeight(.medium)

@@ -279,7 +279,7 @@ public struct ChatView<MessageContent: View, InputViewContent: View, MenuAction:
                 makeAttachmentsEditor()
             }
         
-            .alert("Медіа-файл успішно збережено", isPresented: $showAttachmentSavedAlert) {
+            .alert(theme.strings.mediaSavedTitle, isPresented: $showAttachmentSavedAlert) {
                 Button("OK", role: .cancel) { }
             }
         
