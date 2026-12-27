@@ -146,10 +146,17 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
             // тем же движением, что и строки, иначе лента уходит вверх и возвращается.
             context.coordinator.slidingRows { applyBottomInset(to: cv) }
         } else if UIView.inheritedAnimationDuration == 0, cv.window != nil, needsBottomInsetChange(cv) {
+            // Закрылась плашка ответа или правки, поле стало ниже. Отправленное сообщение
+            // появится через пару кадров и поедет вверх, поэтому лента вниз не торопится:
+            // иначе она проседала на 12–15 pt и тут же возвращалась.
+            let composerShrinks = isComposerShrink(cv)
             UIView.animate(
                 withDuration: 0.25,
-                delay: 0,
-                options: [.beginFromCurrentState, .allowUserInteraction, UIView.AnimationOptions(rawValue: 7 << 16)]
+                delay: composerShrinks ? 0.02 : 0,
+                options: [
+                    .beginFromCurrentState, .allowUserInteraction,
+                    composerShrinks ? .curveEaseInOut : UIView.AnimationOptions(rawValue: 7 << 16)
+                ]
             ) {
                 applyBottomInset(to: cv)
             }
@@ -178,6 +185,14 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
                 self.tableContentHeight = cv.collectionViewLayout.collectionViewContentSize.height
             }
         }
+    }
+
+    /// Уменьшилась сама панель ввода, а не закрылась панель стикеров: та высотой
+    /// с клавиатуру и едет её кривой, лента обязана ехать вместе с ней.
+    private func isComposerShrink(_ cv: UICollectionView) -> Bool {
+        let current = type == .conversation ? cv.contentInset.top : cv.contentInset.bottom
+        let shrink = current - bottomContentInset
+        return shrink > 0 && shrink < 200
     }
 
     /// Меняет отступ, не сбивая позицию: если лента стояла у последнего сообщения,
