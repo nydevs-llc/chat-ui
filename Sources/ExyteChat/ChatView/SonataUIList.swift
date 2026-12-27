@@ -487,10 +487,14 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
             // - у низа — колонка вместе с новой строкой въезжает снизу одной
             //   пружиной `ChatMotion.listDuration` (A2);
             // - в истории — видимый текст остаётся на месте (A3).
-            let anchor = visibleAnchor()
+            let anchor = visibleAnchor(remainingIDs: Set(newByID.keys))
             let isAnimating = offsetAnimator.isRunning
             let wasPinned = isAtBottom() || isAnimating
             let previousIDs = Set(oldByID.keys)
+            // Правка, удаление, реакция: строки не добавились, но колонка меняет высоту.
+            let onlyShiftsRows = newByID.keys.allSatisfy(previousIDs.contains)
+            let previousTops = onlyShiftsRows ? visibleRowTops(in: cv) : [:]
+            if onlyShiftsRows { fadeOutRemovedCells(in: cv, remainingIDs: Set(newByID.keys)) }
             dataSource.apply(snapshot, animatingDifferences: false) {
                 // Perform initial scroll to unread message after layout completes
                 if !self.hasPerformedInitialScroll, let messageId = self.scrollToMessageOnAppear {
@@ -525,6 +529,58 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
             } else if abs(shift) > 0.5 {
                 cv.contentOffset.y += shift
             }
+            if onlyShiftsRows, !isAnimating { slideShiftedRows(in: cv, from: previousTops) }
+        }
+
+        /// Верхний край видимых строк на экране (лента перевёрнута, верх — `maxY`).
+        private func visibleRowTops(in cv: UICollectionView) -> [ItemID: CGFloat] {
+            var tops: [ItemID: CGFloat] = [:]
+            for path in cv.indexPathsForVisibleItems {
+                guard let id = dataSource.itemIdentifier(for: path),
+                      let frame = cv.layoutAttributesForItem(at: path)?.frame else { continue }
+                tops[id] = frame.maxY - cv.contentOffset.y
+            }
+            return tops
+        }
+
+        /// Раскладка уже конечная; строки доезжают до неё с прежнего места, а не прыгают за кадр.
+        /// Анимации складываются (`isAdditive`), поэтому второе изменение посреди первого идёт без рывка.
+        private func slideShiftedRows(in cv: UICollectionView, from previousTops: [ItemID: CGFloat]) {
+            guard cv.window != nil, !previousTops.isEmpty, !UIAccessibility.isReduceMotionEnabled else { return }
+            // Снизу вверх: строка, которой на экране не было, едет вместе с соседкой под ней.
+            let rows = cv.indexPathsForVisibleItems
+                .compactMap { path in cv.layoutAttributesForItem(at: path).map { (path, $0.frame.maxY) } }
+                .sorted { $0.1 < $1.1 }
+            var delta: CGFloat = 0
+            for (path, maxY) in rows {
+                if let id = dataSource.itemIdentifier(for: path), let previous = previousTops[id] {
+                    delta = previous - (maxY - cv.contentOffset.y)
+                }
+                guard abs(delta) > 0.5, abs(delta) < cv.bounds.height else { continue }
+                cv.cellForItem(at: path)?.layer.slide(from: delta)
+                // Подпись дня стоит над последней строкой своего раздела.
+                if path.item == cv.numberOfItems(inSection: path.section) - 1 {
+                    cv.supplementaryView(
+                        forElementKind: UICollectionView.elementKindSectionFooter, at: IndexPath(item: 0, section: path.section)
+                    )?.layer.slide(from: delta)
+                }
+            }
+        }
+
+        /// Удалённая строка гаснет на своём месте, пока соседи съезжаются.
+        private func fadeOutRemovedCells(in cv: UICollectionView, remainingIDs: Set<String>) {
+            guard cv.window != nil else { return }
+            for path in cv.indexPathsForVisibleItems {
+                guard let id = dataSource.itemIdentifier(for: path), !remainingIDs.contains(id.raw),
+                      let cell = cv.cellForItem(at: path),
+                      let ghost = cell.snapshotView(afterScreenUpdates: false) else { continue }
+                ghost.frame = cell.frame
+                ghost.isUserInteractionEnabled = false
+                cv.insertSubview(ghost, at: 0)
+                UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseOut) {
+                    ghost.alpha = 0
+                } completion: { _ in ghost.removeFromSuperview() }
+            }
         }
 
         /// Идёт въезд вставленной строки: лента считается прижатой к низу.
@@ -534,11 +590,11 @@ struct SonataUIList<MessageContent: View, InputView: View>: UIViewRepresentable 
         private let offsetAnimator = ListOffsetAnimator()
 
         /// Видимая строка, по которой держится позиция ленты при обновлении:
-        /// ближайшая к визуальному низу (в перевёрнутой ленте — с меньшим `minY`).
-        private func visibleAnchor() -> (id: ItemID, minY: CGFloat)? {
+        /// ближайшая к визуальному низу (в перевёрнутой ленте — с меньшим `minY`) из тех, что останутся.
+        private func visibleAnchor(remainingIDs: Set<String>) -> (id: ItemID, minY: CGFloat)? {
             guard let cv = collectionView else { return nil }
             let visible = cv.indexPathsForVisibleItems.compactMap { path -> (ItemID, CGFloat)? in
-                guard let id = dataSource.itemIdentifier(for: path),
+                guard let id = dataSource.itemIdentifier(for: path), remainingIDs.contains(id.raw),
                       let frame = cv.layoutAttributesForItem(at: path)?.frame else { return nil }
                 return (id, frame.minY)
             }
@@ -909,8 +965,29 @@ private enum UIListLayout {
 /// а не ячейка, поэтому вертикальный safe area ячейке не нужен вовсе.
 /// Горизонтальный оставлен: в альбомной ориентации пузыри не уходят под вырез.
 final class SonataMessageCell: UICollectionViewCell {
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        layer.removeAllAnimations()
+    }
+
     override var safeAreaInsets: UIEdgeInsets {
         super.safeAreaInsets.withoutVerticalInsets
+    }
+}
+
+private extension CALayer {
+    static let slideKey = "chat.rowSlide"
+
+    /// Доехать до своего места с `delta` точек в стороне.
+    func slide(from delta: CGFloat) {
+        let slide = CABasicAnimation(keyPath: "position.y")
+        slide.isAdditive = true
+        slide.fromValue = delta
+        slide.toValue = 0
+        slide.duration = 0.25
+        slide.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        // Прошлый сдвиг ещё идёт — новый ложится поверх него, а не вместо.
+        add(slide, forKey: animation(forKey: Self.slideKey) == nil ? Self.slideKey : nil)
     }
 }
 
