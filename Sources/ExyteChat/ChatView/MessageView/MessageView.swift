@@ -174,14 +174,12 @@ struct MessageView: View {
         - textPaddings
 
         let maxWidth = message.attachments.isEmpty ? widthWithoutMedia : MessageView.widthWithMedia - textPaddings
-        let finalWidth = message.text.width(withConstrainedWidth: maxWidth, font: font, messageUseMarkdown: messageUseMarkdown)
-        let lastLineWidth = message.text.lastLineWidth(labelWidth: maxWidth, font: font, messageUseMarkdown: messageUseMarkdown)
-        let numberOfLines = message.text.numberOfLines(labelWidth: maxWidth, font: font, messageUseMarkdown: messageUseMarkdown)
+        let metrics = TextMetricsCache.metrics(for: message.text, maxWidth: maxWidth, font: font, messageUseMarkdown: messageUseMarkdown)
 
-        if numberOfLines == 1, finalWidth + CGFloat(timeWidth) < maxWidth {
+        if metrics.numberOfLines == 1, metrics.width + CGFloat(timeWidth) < maxWidth {
             return .hstack
         }
-        if lastLineWidth + CGFloat(timeWidth) < finalWidth {
+        if metrics.lastLineWidth + CGFloat(timeWidth) < metrics.width {
             return .overlay
         }
         return .vstack

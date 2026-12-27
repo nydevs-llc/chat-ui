@@ -10,6 +10,12 @@ import SwiftUI
 extension ChatView {
 
     nonisolated static func mapMessages(_ messages: [Message], chatType: ChatType, replyMode: ReplyMode) -> [MessagesSection] {
+        MessagesSectionsMemo.shared.sections(for: messages, chatType: chatType, replyMode: replyMode) {
+            buildSections(messages, chatType: chatType, replyMode: replyMode)
+        }
+    }
+
+    nonisolated private static func buildSections(_ messages: [Message], chatType: ChatType, replyMode: ReplyMode) -> [MessagesSection] {
         guard messages.hasUniqueIDs() else {
             fatalError("Messages can not have duplicate ids, please make sure every message gets a unique id")
         }
