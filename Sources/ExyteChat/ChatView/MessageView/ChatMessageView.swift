@@ -15,6 +15,7 @@ struct ChatMessageView<MessageContent: View>: View {
     let viewModel: ChatViewModel
     
     @Environment(\.chatTheme) private var theme
+    @Environment(\.chatMessageFooterBuilder) private var footerBuilder
     
     var messageBuilder: MessageBuilderClosure?
     
@@ -83,6 +84,12 @@ struct ChatMessageView<MessageContent: View>: View {
                         viewModel.presentAttachmentFullScreen(attachment)
                     }
                     .id(row.message.id)
+                } else if let footer = row.message.footer, let footerBuilder {
+                    // Строка целиком от приложения: без пузыря, во всю ширину
+                    // ленты, без меню и свайпа-ответа (их у `.status` нет).
+                    footerBuilder(row.message, footer)
+                        .frame(maxWidth: .infinity)
+                        .id(row.message.id)
                 } else {
                     EmptyView().id(row.message.id)
                 }
